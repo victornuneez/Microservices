@@ -109,6 +109,10 @@ class CircuitBreaker:
         try:
             # Ejecuta la función que le pasaste como argumento a tu Circuit Breaker. Guarda el valor que devuelva esa función en la variable resultado. 
             resultado = funcion()  # Si la función falla (lanza un error), no se guarda nada y el flujo pasa al except.
+            # Una respuesta HTTP 5xx indica un fallo del servicio aunque requests no lance una excepcion.
+            if getattr(resultado, "status_code", 0) >= 500:
+                self.registrar_fallo(f"HTTP {resultado.status_code}")
+                return None
             self.registrar_exito()
             return resultado # Devolvemos el resultado de la función para que el microservicio que hizo la llamada pueda seguir trabajando con los datos normalmente.
         
