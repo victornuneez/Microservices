@@ -60,11 +60,13 @@ def generar_recordatorio():
         token = header_autorizacion.replace("Bearer ", "")
 
         # Pedimos permiso al circuit breaker para enviar peticiones al microservicio de Autenticacion.
-        respuesta = cb_autenticacion.ejecutar(lambda: requests.post(URL_SERVICE_AUTH, json={"token": token}))
+        respuesta = cb_autenticacion.ejecutar(lambda: requests.post(URL_SERVICE_AUTH, json={"token": token}, timeout=5))
         
         # Verificamos si la llamada se pudo ejecutar y tuvo éxito
-        if not respuesta or respuesta.status_code != 200:
-            return jsonify({"Error": "Servicio de tareas no disponible"}), 503 # Es un problema entre servicios
+        if respuesta is not None and respuesta.status_code in (400, 401, 403):
+            return jsonify({"Error": "Token invalido"}), 401
+        if respuesta is None or respuesta.status_code != 200:
+            return jsonify({"Error": "Servicio de autenticacion no disponible"}), 503
         
         # Convertimos la respuesta que en un diccionario.
         datos_autenticacion = respuesta.json()
@@ -78,10 +80,12 @@ def generar_recordatorio():
         # -----------------------------------
 
         # Pedimos permiso al circuit breaker para enviar peticiones al microservicio de Tareas.
-        tareas_respuesta = cb_tarea.ejecutar(lambda: requests.get(URL_SERVICE_TASK, headers={"Authorization": f"Bearer {token}"}))
+        tareas_respuesta = cb_tarea.ejecutar(lambda: requests.get(URL_SERVICE_TASK, headers={"Authorization": f"Bearer {token}"}, timeout=5))
         
         # Verificamos si la llamada se pudo ejecutar y tuvo éxito
-        if not tareas_respuesta or tareas_respuesta.status_code != 200:
+        if tareas_respuesta is not None and tareas_respuesta.status_code in (400, 401, 403):
+            return jsonify({"Error": "Token invalido"}), 401
+        if tareas_respuesta is None or tareas_respuesta.status_code != 200:
             return jsonify({"Error": "Servicio de tareas no disponible"}), 503
 
         # Convertimos la respuesta del microservicio de tareas en una lista de diccionarios.
@@ -121,11 +125,13 @@ def tareas_pendientes():
     token = auth_header.replace("Bearer ", "")
 
     # Hacemos una peticion al microservicio de autenticacion para validar el token recibido.(ENDPOINT/VALIDATE "POST")
-    respuesta = cb_autenticacion.ejecutar(lambda: requests.post(URL_SERVICE_AUTH, json={"token": token}))
+    respuesta = cb_autenticacion.ejecutar(lambda: requests.post(URL_SERVICE_AUTH, json={"token": token}, timeout=5))
     
     # Verificamos si la llamada se pudo ejecutar y tuvo éxito
-    if not respuesta or respuesta.status_code != 200:
-        return jsonify({"Error": "Servicio de tareas no disponible"}), 503
+    if respuesta is not None and respuesta.status_code in (400, 401, 403):
+        return jsonify({"Error": "Token invalido"}), 401
+    if respuesta is None or respuesta.status_code != 200:
+        return jsonify({"Error": "Servicio de autenticacion no disponible"}), 503
 
     # Convertimos la respuesta del microservicio de autenticacion en un diccionario.
     datos_autenticacion = respuesta.json()
@@ -136,10 +142,12 @@ def tareas_pendientes():
 
     # Hacemos una peticion al Microservicio de Tareas para obtener las tareas del usuario.
     # Obtener tareas con Circuit Breaker
-    tareas_respuesta = cb_tarea.ejecutar(lambda: requests.get(URL_SERVICE_TASK, headers={"Authorization": f"Bearer {token}"}))
+    tareas_respuesta = cb_tarea.ejecutar(lambda: requests.get(URL_SERVICE_TASK, headers={"Authorization": f"Bearer {token}"}, timeout=5))
     
     # Verificamos si la llamada se pudo ejecutar y tuvo éxito
-    if not tareas_respuesta or tareas_respuesta.status_code != 200:
+    if tareas_respuesta is not None and tareas_respuesta.status_code in (400, 401, 403):
+        return jsonify({"Error": "Token invalido"}), 401
+    if tareas_respuesta is None or tareas_respuesta.status_code != 200:
         return jsonify({"Error": "Servicio de tareas no disponible"}), 503
 
     # Convertimos la respuesta JSON a un diccionario, obtenemos solo la lista de tareas.

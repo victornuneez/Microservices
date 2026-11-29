@@ -29,12 +29,17 @@ def validar_token(token):
         datos = {"token": token}
 
         # Hacemos una peticion al microservicio de autenticacion para validar el token que recibimos
-        respuesta = requests.post(URL_SERVICIO_AUT, json=datos, headers=headers) 
+        respuesta = requests.post(URL_SERVICIO_AUT, json=datos, headers=headers, timeout=5) 
 
+        if respuesta.status_code in (400, 401, 403):
+            return {"valid": False}
         if respuesta.status_code != 200:
-            return None # Devolvemos none(token invalido o expirado)
-        
-        return respuesta.json()
+            return None # El servicio de autenticacion no esta disponible.
+
+        resultado = respuesta.json()
+        if not isinstance(resultado, dict) or not resultado.get("valid") or not resultado.get("user_id"):
+            return None
+        return resultado
     
     except Exception as error:
         print(f"Error al validar token: {error}")
@@ -58,6 +63,8 @@ def crear_tarea():
         resultado = validar_token(token)
         print("Resultado de validar_token:", resultado)
 
+        if resultado is None:
+            return jsonify({"Error": "Servicio de autenticacion no disponible"}), 503
         if not resultado.get("valid"):
             return jsonify({"Error": "Token invalido"}), 401
         
@@ -65,10 +72,12 @@ def crear_tarea():
         user_id = resultado.get("user_id")
         print("user_id desde token:", user_id)
 
-        datos = request.get_json()
+        datos = request.get_json(silent=True)
+        if not isinstance(datos, dict):
+            return jsonify({"Error": "JSON invalido"}), 400
         tarea = datos.get("tarea") # Obtenemos la tarea que envio el usuario.
 
-        if not tarea:
+        if not isinstance(tarea, str) or not tarea.strip():
             return jsonify({"Error": "Tarea requerido"}), 400
         
         # Agregamos a la base de datos el user_id y la tarea.
@@ -95,6 +104,8 @@ def listar_tareas():
     token = header_autorizacion.replace("Bearer ", "")
     resultado = validar_token(token)
 
+    if resultado is None:
+        return jsonify({"Error": "Servicio de autenticacion no disponible"}), 503
     if not resultado.get("valid"):
         return jsonify({"Error": "Token invalido"}), 401
     
@@ -119,6 +130,8 @@ def completar_tarea(task_id):
     token = header_autorizacion.replace("Bearer ","")
     resultado = validar_token(token)
 
+    if resultado is None:
+        return jsonify({"Error": "Servicio de autenticacion no disponible"}), 503
     if not resultado.get("valid"):
         return jsonify({"Error": "Token invalido"}), 401
     
@@ -148,6 +161,8 @@ def eliminar_tarea(task_id):
     token = header_autorizacion.replace("Bearer ", "")
     resultado = validar_token(token) 
 
+    if resultado is None:
+        return jsonify({"Error": "Servicio de autenticacion no disponible"}), 503
     if not resultado.get("valid"):
         return jsonify({"Error": "Token Requerido"}), 401 
     
@@ -170,7 +185,7 @@ if __name__ == "__main__":
     print("Puerto: 5001")
     print("\nENDPOINTS DISPONIBLES:")
     print("POST  /tasks  -> Crea y agrega tareas")
-    print("GET /tasks -> Recibe filtros y devuelve las tareas solicitadas")
+    print("GET /task -> Recibe filtros y devuelve las tareas solicitadas")
     print("PUT /tasks/<int:task_id>/complete -> Actualiza una tarea como completada")
     print("DELETE /tasks/<int:task_id> -> Elimina tareas\n")
 
