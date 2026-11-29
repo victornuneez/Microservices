@@ -63,7 +63,7 @@ def generar_token(user_id, username):
     payload = {
         "user_id": user_id,
         "usuario": username, 
-        "expiracion": int(fecha_expiracion.timestamp()) # suma la hora actual + el tiempo que dura el token y guarda el momento de expiracion del token.
+        "exp": int(fecha_expiracion.timestamp()) # suma la hora actual + el tiempo que dura el token y guarda el momento de expiracion del token.
     }
 
     # Crea un JWT firmado con "HS256" usando la clave secreta para que nadie pueda modificar el token sin la clave secreta.(No oculta datos)
@@ -74,10 +74,10 @@ def generar_token(user_id, username):
 # Funcion que valida el token del usuario. Devuelve un diccionario indicando si es valido el token y el nombre de usuario.
 def validar_token(token):
     try:
-        payload = jwt.decode(token, CLAVE_SECRETA, algorithms=["HS256"]) # Decodifica el token recibido usando la clave secreta y el algortimo HS256.
+        payload = jwt.decode(token, CLAVE_SECRETA, algorithms=["HS256"], options={"require": ["exp", "user_id", "usuario"]}) # Decodifica el token recibido usando la clave secreta y el algortimo HS256.
         user_id = payload.get("user_id")
         username = payload.get("usuario")
-        fecha_expiracion = payload.get("expiracion")
+        fecha_expiracion = payload.get("exp")
 
         # Convertimos a un formato facil de leer la fecha y hora de expiracion del codigo.
         exp_legible = datetime.fromtimestamp(fecha_expiracion, tz=timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
@@ -89,7 +89,7 @@ def validar_token(token):
         return {"valid": False, "Error": "Token Expirado"}
     
     # Captura el error de tokens invalidos.
-    except jwt.InvalidTokenError:
+    except (jwt.InvalidTokenError, TypeError, ValueError, OverflowError, OSError):
         return {"valid": False, "Error": "Token invalido"}
 
 
@@ -101,9 +101,14 @@ def validar_token(token):
 @app.route('/register', methods=['POST'])
 def registrar_usuario():
         # Convertimos la peticion que recibimos a un diccionario con los datos y los obtenemos.
-        datos = request.get_json()
+        datos = request.get_json(silent=True)
+        if not isinstance(datos, dict):
+            return jsonify({"Error": "JSON invalido"}), 400
         username = datos.get('username')
         password = datos.get('password')
+
+        if not isinstance(username, str) or not username.strip() or not isinstance(password, str) or not password:
+            return jsonify({"Error": "Username y password requeridos"}), 400
 
         # Verificamos si el usuario ya existe
         if database.buscar_usuario(username):
@@ -122,12 +127,14 @@ def registrar_usuario():
 def iniciar_sesion():
     
         # Convertimos la peticion recibida a un diccionario y obtenemos los datos del usuario que quiere iniciar sesion.
-        datos = request.get_json()
+        datos = request.get_json(silent=True)
+        if not isinstance(datos, dict):
+            return jsonify({"Error": "JSON invalido"}), 400
         username = datos.get('username')
         password = datos.get('password')
 
-        if not username or not password:
-            return({"Error!": "Username y password requeridos"}), 404
+        if not isinstance(username, str) or not username.strip() or not isinstance(password, str) or not password:
+            return jsonify({"Error": "Username y password requeridos"}), 400
         
         # Buscamos el nombre de usuario en la base de datos del servidor.(Devuelve la fila entera del usuario en una tupla)
         user = database.buscar_usuario(username)
@@ -150,10 +157,12 @@ def iniciar_sesion():
 def validar_sesion():
 
         # Convierte el json que envio el usuario a un diccionario y guarda el token.   
-        datos = request.get_json("token") 
+        datos = request.get_json(silent=True)
+        if not isinstance(datos, dict):
+            return jsonify({"Error": "JSON invalido"}), 400
         token = datos.get("token") 
 
-        if not token:
+        if not isinstance(token, str) or not token.strip():
             return jsonify({"Error": "Token requerido"}), 400
         
         # Validamos el token recibido del usuario y lo guardamos.
